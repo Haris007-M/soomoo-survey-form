@@ -1,7 +1,4 @@
 import { NextResponse } from "next/server";
-import { promises as fs } from "fs";
-import path from "path";
-import { randomUUID } from "crypto";
 import {
   AGE_GROUPS,
   BUY_FREQUENCY,
@@ -13,40 +10,84 @@ import {
   SHOP_WHERE,
   SIZES,
   type NewSurveyResponse,
+  type ProductChoice,
   type SurveyResponse,
 } from "@/lib/survey";
+import { getSupabase, RESPONSES_TABLE } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Responses are stored in a local JSON file: data/responses.json
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "responses.json");
+// Responses are stored in the Supabase table "survey_responses"
+// (see supabase/schema.sql). The JSON shape returned to the frontend is unchanged.
 
-async function readAll(): Promise<SurveyResponse[]> {
-  try {
-    const raw = await fs.readFile(DATA_FILE, "utf8");
-    return JSON.parse(raw) as SurveyResponse[];
-  } catch {
-    return [];
-  }
+interface ResponseRow {
+  id: string;
+  created_at: string;
+  name: string | null;
+  city: string | null;
+  age: string;
+  gender: string;
+  size: string;
+  choices: ProductChoice[];
+  shop_where: string;
+  frequency: string;
+  priority: string;
+  feedback: string | null;
 }
 
-// Simple in-process queue so two submissions at once don't overwrite each other.
-let writeQueue: Promise<unknown> = Promise.resolve();
+function fromRow(r: ResponseRow): SurveyResponse {
+  return {
+    id: r.id,
+    createdAt: r.created_at,
+    name: r.name ?? undefined,
+    city: r.city ?? undefined,
+    age: r.age,
+    gender: r.gender,
+    size: r.size,
+    choices: Array.isArray(r.choices) ? r.choices : [],
+    shopWhere: r.shop_where,
+    frequency: r.frequency,
+    priority: r.priority,
+    feedback: r.feedback ?? undefined,
+  };
+}
 
 function oneOf(list: readonly string[], v: unknown): v is string {
   return typeof v === "string" && list.includes(v);
 }
 
-function cleanText(v: unknown, max = 500): string | undefined {
-  if (typeof v !== "string") return undefined;
+function cleanText(v: unknown, max = 500): string | null {
+  if (typeof v !== "string") return null;
   const t = v.trim().slice(0, max);
-  return t || undefined;
+  return t || null;
+}
+
+function serverError(message: string, err: unknown) {
+  console.error(`[api/responses] ${message}:`, err);
+  return NextResponse.json({ error: "Could not reach the database. Please try again." }, { status: 500 });
 }
 
 export async function GET() {
-  return NextResponse.json(await readAll());
+  try {
+    const supabase = getSupabase();
+    // Supabase returns at most 1000 rows per request, so read in pages.
+    const PAGE = 1000;
+    const rows: ResponseRow[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from(RESPONSES_TABLE)
+        .select("*")
+        .order("created_at", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) return serverError("read failed", error);
+      rows.push(...((data ?? []) as ResponseRow[]));
+      if (!data || data.length < PAGE) break;
+    }
+    return NextResponse.json(rows.map(fromRow));
+  } catch (err) {
+    return serverError("read failed", err);
+  }
 }
 
 export async function POST(req: Request) {
@@ -78,29 +119,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please answer all required questions." }, { status: 400 });
   }
 
-  const entry: SurveyResponse = {
-    id: randomUUID(),
-    createdAt: new Date().toISOString(),
+  const row = {
     name: cleanText(body.name, 80),
     city: cleanText(body.city, 80),
     age: body.age,
     gender: body.gender,
     size: body.size,
     choices: validChoices.map((c) => ({ productId: c.productId, color: c.color, price: c.price })),
-    shopWhere: body.shopWhere,
+    shop_where: body.shopWhere,
     frequency: body.frequency,
     priority: body.priority,
     feedback: cleanText(body.feedback, 1000),
   };
 
-  const job = writeQueue.then(async () => {
-    const all = await readAll();
-    all.push(entry);
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(DATA_FILE, JSON.stringify(all, null, 2), "utf8");
-  });
-  writeQueue = job.catch(() => undefined);
-  await job;
+  try {
+    const { error } = await getSupabase().from(RESPONSES_TABLE).insert(row);
+    if (error) return serverError("insert failed", error);
+  } catch (err) {
+    return serverError("insert failed", err);
+  }
 
   return NextResponse.json({ ok: true });
 }

@@ -3,4 +3,5 @@ node_modules
 out
 data/responses.json
 *.tsbuildinfo
+.env
 .env*.local
