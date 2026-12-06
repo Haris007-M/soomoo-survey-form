@@ -127,7 +127,7 @@ function SurveyForm() {
         throw new Error(data.error || "Could not save your answers.");
       }
       setDone(true);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0 });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -138,9 +138,26 @@ function SurveyForm() {
   if (done) {
     return (
       <div className="section thanks">
-        <h2>Thank you! 🙌</h2>
-        <p>Your answers were saved. They help us decide what to make first.</p>
-        <div className="actions" style={{ justifyContent: "center", marginTop: 20 }}>
+        <div className="check" aria-hidden="true">✓</div>
+        <h2>Thank you{form.name.trim() ? `, ${form.name.trim().split(" ")[0]}` : ""}!</h2>
+        <p>
+          Your answers have been saved. They help us decide which jackets, hoodies and coats to make first,
+          and at what price.
+        </p>
+        <div className="thanks-picks">
+          <div className="sub">You picked</div>
+          <div className="thumbs">
+            {PRODUCTS.filter((p) => liked[p.id]).map((p) => (
+              <div className="thumb" key={p.id} title={`${p.name} · ${liked[p.id].color} · ${liked[p.id].price}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.image} alt={p.name} />
+                <span>{p.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <p className="muted">Share this survey with your friends. Every answer helps!</p>
+        <div className="actions" style={{ justifyContent: "center", marginTop: 16 }}>
           <button
             className="btn ghost"
             onClick={() => {

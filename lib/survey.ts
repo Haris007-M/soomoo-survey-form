@@ -20,6 +20,7 @@ export const PRODUCTS: Product[] = [
   { id: "p7", name: "Leather Flight Jacket (collar)", category: "Jacket", image: "/products/7.jpg" },
   { id: "p8", name: "Leather Biker / Racer Jacket", category: "Jacket", image: "/products/8.jpg" },
   { id: "p9", name: "Wool Short Coat", category: "Coat", image: "/products/9.jpg" },
+  { id: "p10", name: "Long Coat (Blazer Style)", category: "Coat", image: "/products/10.webp" },
 ];
 
 export const CATEGORIES: Category[] = ["Jacket", "Hoodie", "Coat"];
