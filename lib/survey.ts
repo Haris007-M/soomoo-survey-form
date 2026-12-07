@@ -13,7 +13,7 @@ export interface Product {
 export const PRODUCTS: Product[] = [
   { id: "p1", name: "Utility Fleece Jacket (4 pockets)", category: "Jacket", image: "/products/1.webp" },
   { id: "p2", name: "Classic Bomber Jacket", category: "Jacket", image: "/products/2.jpg" },
-  { id: "p3", name: "Zip-Up Hoodie", category: "Hoodie", image: "/products/3.jpg" },
+  { id: "p3", name: "Oversized Pullover Hoodie", category: "Hoodie", image: "/products/hoodie.jpg" },
   { id: "p4", name: "Puffer Jacket", category: "Jacket", image: "/products/4.jpg" },
   { id: "p5", name: "Sherpa-Lined Denim Jacket", category: "Jacket", image: "/products/5.jpg" },
   { id: "p6", name: "Stand-Collar Bomber", category: "Jacket", image: "/products/6.jpg" },
@@ -26,7 +26,6 @@ export const PRODUCTS: Product[] = [
 export const CATEGORIES: Category[] = ["Jacket", "Hoodie", "Coat"];
 
 export const AGE_GROUPS = ["Under 18", "18-24", "25-34", "35-44", "45+"] as const;
-export const GENDERS = ["Male", "Female", "Prefer not to say"] as const;
 
 export const COLORS: { name: string; hex: string }[] = [
   { name: "Black", hex: "#111111" },
@@ -63,17 +62,18 @@ export const PRIORITIES = ["Price", "Quality / fabric", "Style / design", "Warmt
 
 export interface ProductChoice {
   productId: string;
-  color: string;
+  /** One or more colours the person would buy this product in. */
+  colors: string[];
   price: string;
 }
 
+// The survey is for men only, so there is no gender question.
 export interface SurveyResponse {
   id: string;
   createdAt: string;
   name?: string;
   city?: string;
   age: string;
-  gender: string;
   size: string;
   choices: ProductChoice[];
   shopWhere: string;

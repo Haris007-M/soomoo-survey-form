@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Logo from "../components/Logo";
 import {
   AGE_GROUPS,
   BUY_FREQUENCY,
   CATEGORIES,
   COLORS,
-  GENDERS,
   PRICE_RANGES,
   PRICE_SHORT,
   PRIORITIES,
@@ -19,15 +19,14 @@ import {
 export default function AdminPage() {
   return (
     <main className="wrap">
-      <header className="header">
-        <div>
-          <h1>Survey Results</h1>
-          <p>Admin view: what people want, by age, colour, price and more.</p>
-        </div>
-        <nav className="tabs">
-          <a className="tablink" href="/">Open survey</a>
-        </nav>
+      <header className="topbar">
+        <Logo />
+        <a className="pill link" href="/">Open survey →</a>
       </header>
+      <div className="intro">
+        <h1>Survey Results</h1>
+        <p>What people want, by age, colour, price and more.</p>
+      </div>
       <Results />
     </main>
   );
@@ -45,6 +44,13 @@ function countBy<T>(items: T[], key: (item: T) => string): Counts {
     const k = key(it);
     out[k] = (out[k] || 0) + 1;
   }
+  return out;
+}
+
+// Like countBy, but one item can add to several keys (e.g. several colours).
+function countMany<T>(items: T[], keys: (item: T) => string[]): Counts {
+  const out: Counts = {};
+  for (const it of items) for (const k of keys(it)) out[k] = (out[k] || 0) + 1;
   return out;
 }
 
@@ -100,14 +106,14 @@ function Bars({
 }
 
 function toCsv(responses: SurveyResponse[]): string {
-  const header = ["Date", "Name", "City", "Age", "Gender", "Size", "Product", "Category", "Colour", "Price", "Shop where", "Per year", "Priority", "Feedback"];
+  const header = ["Date", "Name", "City", "Age", "Size", "Product", "Category", "Colours", "Price", "Shop where", "Per year", "Priority", "Feedback"];
   const esc = (v: string | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
   const lines = [header.map(esc).join(",")];
   for (const r of responses) {
     for (const c of r.choices) {
       const p = PRODUCTS.find((x) => x.id === c.productId);
       lines.push(
-        [r.createdAt, r.name, r.city, r.age, r.gender, r.size, p?.name, p?.category, c.color, c.price, r.shopWhere, r.frequency, r.priority, r.feedback]
+        [r.createdAt, r.name, r.city, r.age, r.size, p?.name, p?.category, c.colors.join(", "), c.price, r.shopWhere, r.frequency, r.priority, r.feedback]
           .map(esc)
           .join(",")
       );
@@ -120,7 +126,6 @@ function Results() {
   const [all, setAll] = useState<SurveyResponse[] | null>(null);
   const [error, setError] = useState("");
   const [ageFilter, setAgeFilter] = useState("");
-  const [genderFilter, setGenderFilter] = useState("");
 
   const load = useCallback(async () => {
     setError("");
@@ -138,13 +143,13 @@ function Results() {
   }, [load]);
 
   const responses = useMemo(
-    () => (all ?? []).filter((r) => (!ageFilter || r.age === ageFilter) && (!genderFilter || r.gender === genderFilter)),
-    [all, ageFilter, genderFilter]
+    () => (all ?? []).filter((r) => !ageFilter || r.age === ageFilter),
+    [all, ageFilter]
   );
 
   const stats = useMemo(() => {
     // Flatten: one row per (response, liked product)
-    const rows = responses.flatMap((r) => r.choices.map((c) => ({ ...c, age: r.age, gender: r.gender, size: r.size })));
+    const rows = responses.flatMap((r) => r.choices.map((c) => ({ ...c, age: r.age, size: r.size })));
 
     const perProduct = PRODUCTS.map((p) => {
       const pr = rows.filter((x) => x.productId === p.id);
@@ -152,9 +157,8 @@ function Results() {
         product: p,
         likes: pr.length,
         byAge: countBy(pr, (x) => x.age),
-        byColor: countBy(pr, (x) => x.color),
+        byColor: countMany(pr, (x) => x.colors),
         byPrice: countBy(pr, (x) => x.price),
-        byGender: countBy(pr, (x) => x.gender),
         bySize: countBy(pr, (x) => x.size),
       };
     }).sort((a, b) => b.likes - a.likes);
@@ -169,10 +173,9 @@ function Results() {
       totalLikes: rows.length,
       perProduct,
       byCategory,
-      colorAll: countBy(rows, (x) => x.color),
+      colorAll: countMany(rows, (x) => x.colors),
       priceAll: countBy(rows, (x) => x.price),
       age: countBy(responses, (r) => r.age),
-      gender: countBy(responses, (r) => r.gender),
       size: countBy(responses, (r) => r.size),
       shopWhere: countBy(responses, (r) => r.shopWhere),
       frequency: countBy(responses, (r) => r.frequency),
@@ -208,12 +211,6 @@ function Results() {
             <option key={a}>{a}</option>
           ))}
         </select>
-        <select className="input" value={genderFilter} onChange={(e) => setGenderFilter(e.target.value)}>
-          <option value="">All genders</option>
-          {GENDERS.map((g) => (
-            <option key={g}>{g}</option>
-          ))}
-        </select>
         <button className="btn ghost" onClick={load}>Refresh</button>
         <button className="btn ghost" onClick={downloadCsv} disabled={!n}>Download CSV</button>
       </div>
@@ -222,7 +219,7 @@ function Results() {
         <div className="stat">
           <div className="label">People answered</div>
           <div className="value">{n}</div>
-          {(ageFilter || genderFilter) && <div className="note">of {all.length} total (filtered)</div>}
+          {ageFilter && <div className="note">of {all.length} total (filtered)</div>}
         </div>
         <div className="stat">
           <div className="label">Total likes</div>
@@ -263,7 +260,7 @@ function Results() {
 
       <section className="section">
         <h2>Products ranked by likes</h2>
-        <p className="hint">How many people liked each one, and which age, colour, price, gender and size they chose.</p>
+        <p className="hint">How many people liked each one, and which age, colours, price and size they chose.</p>
         <div className="rcards">
           {stats.perProduct.map((s, i) => (
             <div className="rcard" key={s.product.id}>
@@ -286,7 +283,6 @@ function Results() {
                 <Bars title="By age" order={AGE_GROUPS} counts={s.byAge} />
                 <Bars title="By colour" order={COLORS.map((c) => c.name)} counts={s.byColor} showColor sortByCount />
                 <Bars title="By price" order={PRICE_RANGES} counts={s.byPrice} short />
-                <Bars title="By gender" order={GENDERS} counts={s.byGender} />
                 <Bars title="By size" order={SIZES} counts={s.bySize} />
               </div>
               )}
@@ -297,10 +293,9 @@ function Results() {
 
       <section className="section">
         <h2>Overall</h2>
-        <p className="hint">Across all people and products{ageFilter || genderFilter ? " (filtered)" : ""}.</p>
+        <p className="hint">Across all people and products{ageFilter ? " (filtered)" : ""}.</p>
         <div className="overview">
           <Bars title="Age groups" order={AGE_GROUPS} counts={stats.age} />
-          <Bars title="Gender" order={GENDERS} counts={stats.gender} />
           <Bars title="Sizes" order={SIZES} counts={stats.size} />
           <Bars title="Colours (all products)" order={COLORS.map((c) => c.name)} counts={stats.colorAll} showColor sortByCount />
           <Bars title="Prices (all products)" order={PRICE_RANGES} counts={stats.priceAll} />
@@ -324,7 +319,7 @@ function Results() {
                 <li key={r.id}>
                   {r.feedback}
                   <div className="meta">
-                    {[r.name, r.city, r.age, r.gender].filter(Boolean).join(" · ")} · {new Date(r.createdAt).toLocaleDateString()}
+                    {[r.name, r.city, r.age].filter(Boolean).join(" · ")} · {new Date(r.createdAt).toLocaleDateString()}
                   </div>
                 </li>
               ))}

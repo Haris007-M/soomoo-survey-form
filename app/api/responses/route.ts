@@ -3,7 +3,6 @@ import {
   AGE_GROUPS,
   BUY_FREQUENCY,
   COLORS,
-  GENDERS,
   PRICE_RANGES,
   PRIORITIES,
   PRODUCTS,
@@ -27,9 +26,9 @@ interface ResponseRow {
   name: string | null;
   city: string | null;
   age: string;
-  gender: string;
   size: string;
-  choices: ProductChoice[];
+  // Older rows may still have { color: "Black" } instead of { colors: [...] }.
+  choices: (Partial<ProductChoice> & { color?: string })[];
   shop_where: string;
   frequency: string;
   priority: string;
@@ -43,9 +42,12 @@ function fromRow(r: ResponseRow): SurveyResponse {
     name: r.name ?? undefined,
     city: r.city ?? undefined,
     age: r.age,
-    gender: r.gender,
     size: r.size,
-    choices: Array.isArray(r.choices) ? r.choices : [],
+    choices: (Array.isArray(r.choices) ? r.choices : []).map((c) => ({
+      productId: c.productId ?? "",
+      colors: Array.isArray(c.colors) ? c.colors : c.color ? [c.color] : [],
+      price: c.price ?? "",
+    })),
     shopWhere: r.shop_where,
     frequency: r.frequency,
     priority: r.priority,
@@ -103,18 +105,27 @@ export async function POST(req: Request) {
   const choices = Array.isArray(body.choices) ? body.choices : [];
 
   const validChoices = choices.filter(
-    (c) => c && oneOf(productIds, c.productId) && oneOf(colorNames, c.color) && oneOf(PRICE_RANGES, c.price)
+    (c) =>
+      c &&
+      oneOf(productIds, c.productId) &&
+      Array.isArray(c.colors) &&
+      c.colors.length > 0 &&
+      c.colors.length <= colorNames.length &&
+      new Set(c.colors).size === c.colors.length &&
+      c.colors.every((col) => oneOf(colorNames, col)) &&
+      oneOf(PRICE_RANGES, c.price)
   );
+  const uniqueProducts = new Set(validChoices.map((c) => c.productId)).size === validChoices.length;
 
   if (
     !oneOf(AGE_GROUPS, body.age) ||
-    !oneOf(GENDERS, body.gender) ||
     !oneOf(SIZES, body.size) ||
     !oneOf(SHOP_WHERE, body.shopWhere) ||
     !oneOf(BUY_FREQUENCY, body.frequency) ||
     !oneOf(PRIORITIES, body.priority) ||
     validChoices.length === 0 ||
-    validChoices.length !== choices.length
+    validChoices.length !== choices.length ||
+    !uniqueProducts
   ) {
     return NextResponse.json({ error: "Please answer all required questions." }, { status: 400 });
   }
@@ -123,9 +134,9 @@ export async function POST(req: Request) {
     name: cleanText(body.name, 80),
     city: cleanText(body.city, 80),
     age: body.age,
-    gender: body.gender,
+    gender: "Male", // men-only survey; column kept for existing tables
     size: body.size,
-    choices: validChoices.map((c) => ({ productId: c.productId, color: c.color, price: c.price })),
+    choices: validChoices.map((c) => ({ productId: c.productId, colors: c.colors, price: c.price })),
     shop_where: body.shopWhere,
     frequency: body.frequency,
     priority: body.priority,

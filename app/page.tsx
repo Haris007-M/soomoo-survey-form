@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Logo from "./components/Logo";
 import {
   AGE_GROUPS,
   BUY_FREQUENCY,
   COLORS,
-  GENDERS,
   PRICE_RANGES,
   PRICE_SHORT,
   PRIORITIES,
@@ -19,12 +19,14 @@ import {
 export default function Page() {
   return (
     <main className="wrap">
-      <header className="header">
-        <div>
-          <h1>Jackets, Hoodies &amp; Coats Survey</h1>
-          <p>Tell us what you would actually buy. It takes about 2 minutes.</p>
-        </div>
+      <header className="topbar">
+        <Logo />
+        <span className="pill">Customer survey</span>
       </header>
+      <div className="intro">
+        <h1>Jackets, Hoodies &amp; Coats</h1>
+        <p>Tell us what you would actually buy. It takes about 2 minutes.</p>
+      </div>
 
       <SurveyForm />
     </main>
@@ -59,7 +61,6 @@ const EMPTY_FORM = {
   name: "",
   city: "",
   age: "",
-  gender: "",
   size: "",
   shopWhere: "",
   frequency: "",
@@ -69,8 +70,8 @@ const EMPTY_FORM = {
 
 function SurveyForm() {
   const [form, setForm] = useState(EMPTY_FORM);
-  // productId -> { color, price }
-  const [liked, setLiked] = useState<Record<string, { color: string; price: string }>>({});
+  // productId -> { colors, price }
+  const [liked, setLiked] = useState<Record<string, { colors: string[]; price: string }>>({});
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
@@ -81,13 +82,27 @@ function SurveyForm() {
     setLiked((prev) => {
       const next = { ...prev };
       if (next[id]) delete next[id];
-      else next[id] = { color: "", price: "" };
+      else next[id] = { colors: [], price: "" };
       return next;
     });
 
-  const setChoice = (id: string, key: "color" | "price", v: string) =>
-    // Picking a colour or price automatically marks the product as liked.
-    setLiked((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { color: "", price: "" }), [key]: v } }));
+  // Picking a colour or price automatically marks the product as liked.
+  const toggleColor = (id: string, color: string) =>
+    setLiked((prev) => {
+      const cur = prev[id] ?? { colors: [], price: "" };
+      const colors = cur.colors.includes(color) ? cur.colors.filter((c) => c !== color) : [...cur.colors, color];
+      const next = { ...prev };
+      // Un-ticking the last colour with no price picked un-likes the product.
+      if (colors.length === 0 && !cur.price) delete next[id];
+      else next[id] = { ...cur, colors };
+      return next;
+    });
+
+  const setPrice = (id: string, price: string) =>
+    setLiked((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { colors: [], price: "" }), price } }));
+
+  // Keep colours in the same order as the swatches.
+  const orderedColors = (colors: string[]) => COLORS.map((c) => c.name).filter((n) => colors.includes(n));
 
   const likedIds = Object.keys(liked);
 
@@ -95,11 +110,10 @@ function SurveyForm() {
     setError("");
     const missing: string[] = [];
     if (!form.age) missing.push("age");
-    if (!form.gender) missing.push("gender");
     if (!form.size) missing.push("size");
     if (likedIds.length === 0) missing.push("at least one product you like");
-    const incomplete = likedIds.filter((id) => !liked[id].color || !liked[id].price);
-    if (incomplete.length) missing.push("colour and price for every product you liked");
+    const incomplete = likedIds.filter((id) => liked[id].colors.length === 0 || !liked[id].price);
+    if (incomplete.length) missing.push("at least one colour and a price for every product you liked");
     if (!form.shopWhere) missing.push("where you shop");
     if (!form.frequency) missing.push("how often you buy");
     if (!form.priority) missing.push("what matters most");
@@ -110,7 +124,7 @@ function SurveyForm() {
 
     const choices: ProductChoice[] = PRODUCTS.filter((p) => liked[p.id]).map((p) => ({
       productId: p.id,
-      color: liked[p.id].color,
+      colors: orderedColors(liked[p.id].colors),
       price: liked[p.id].price,
     }));
 
@@ -148,7 +162,7 @@ function SurveyForm() {
           <div className="sub">You picked</div>
           <div className="thumbs">
             {PRODUCTS.filter((p) => liked[p.id]).map((p) => (
-              <div className="thumb" key={p.id} title={`${p.name} · ${liked[p.id].color} · ${liked[p.id].price}`}>
+              <div className="thumb" key={p.id} title={`${p.name} · ${orderedColors(liked[p.id].colors).join(", ")} · ${liked[p.id].price}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.image} alt={p.name} />
                 <span>{p.name}</span>
@@ -191,10 +205,6 @@ function SurveyForm() {
             <Chips options={AGE_GROUPS} value={form.age} onChange={set("age")} />
           </div>
           <div className="q">
-            <label className="title">Gender <span className="req">*</span></label>
-            <Chips options={GENDERS} value={form.gender} onChange={set("gender")} />
-          </div>
-          <div className="q">
             <label className="title">Your usual size <span className="req">*</span></label>
             <Chips options={SIZES} value={form.size} onChange={set("size")} />
           </div>
@@ -204,7 +214,7 @@ function SurveyForm() {
       <section className="section">
         <h2>2. Which ones would you buy? <span className="req">*</span></h2>
         <p className="hint">
-          For every product you like, pick a colour and the price you would pay (in Rs). Skip the ones you don&apos;t like.
+          For every product you like, pick one or more colours and the price you would pay (in Rs). Skip the ones you don&apos;t like.
           {likedIds.length > 0 && <strong> Selected: {likedIds.length}</strong>}
         </p>
         <div className="products">
@@ -232,7 +242,13 @@ function SurveyForm() {
                   </div>
 
                   <div className="sub">
-                    Colour{choice?.color && <span className="picked">: {choice.color}</span>}
+                    {choice && choice.colors.length > 0 ? (
+                      <>
+                        Colours: <span className="picked">{orderedColors(choice.colors).join(", ")}</span>
+                      </>
+                    ) : (
+                      "Colours (pick one or more)"
+                    )}
                   </div>
                   <div className="swatches">
                     {COLORS.map((c) => (
@@ -241,9 +257,10 @@ function SurveyForm() {
                         key={c.name}
                         title={c.name}
                         aria-label={c.name}
-                        className={`swatch ${choice?.color === c.name ? "on" : ""}`}
+                        aria-pressed={!!choice?.colors.includes(c.name)}
+                        className={`swatch ${choice?.colors.includes(c.name) ? "on" : ""}`}
                         style={{ background: c.hex }}
-                        onClick={() => setChoice(p.id, "color", c.name)}
+                        onClick={() => toggleColor(p.id, c.name)}
                       />
                     ))}
                   </div>
@@ -256,7 +273,7 @@ function SurveyForm() {
                         key={pr}
                         title={pr}
                         className={`chip ${choice?.price === pr ? "on" : ""}`}
-                        onClick={() => setChoice(p.id, "price", pr)}
+                        onClick={() => setPrice(p.id, pr)}
                       >
                         {PRICE_SHORT[pr] ?? pr}
                       </button>
